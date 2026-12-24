@@ -1,0 +1,4 @@
+# The world and its keys stay on this PC.
+data/
+node_modules/
+.impeccable/
