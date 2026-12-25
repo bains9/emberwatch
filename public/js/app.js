@@ -7,7 +7,7 @@ import { home } from './home.js';
 import { h, svg, dice, hourNow } from './ui.js';
 
 const $ = (id) => document.getElementById(id), pct = (p) => `${Math.round(p * 100)}%`, plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-let w = null, tab = null, picked = null, busy = false, tipFor = null, asking = false, held = false;
+let w = null, tab = null, picked = null, busy = false, tipFor = null, asking = false, held = 0;
 const chosen = new Map(); // quest id -> the companions ticked for it
 
 /** When a day of the world comes, on the clock here; a quick world has only its own calendar. */
@@ -207,7 +207,7 @@ function render() {
 }
 async function look() {
   try {
-    if (held) return; // a button about to be let go of must still be there
+    if (Date.now() < held) return; // a button about to be let go of must still be there
     const next = home.website ? home.look(w?.rev) : await home.look(w?.rev);
     if (next) { w = next; render(); }
     document.body.classList.remove('lost');
@@ -215,7 +215,7 @@ async function look() {
 }
 let sized; addEventListener('resize', () => { clearTimeout(sized); sized = setTimeout(() => w && glass(), 120); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); });
-for (const [e, down] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false]]) addEventListener(e, () => { held = down; }, true);
+for (const [e, down] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false]]) addEventListener(e, () => { held = down ? Date.now() + 4_000 : 0; }, true); // not for ever: some browsers never say that a right click ended
 if (home.website) $('note').addEventListener('click', (e) => { e.preventDefault(); save('Emberwatch chronicle.md', home.chronicle(), 'text/markdown'); });
 setInterval(() => { if (!document.hidden) look(); }, home.website ? 2_000 : 20_000); setInterval(() => { if (w && !document.hidden) glass(); }, 600_000);
 document.fonts.load('600 20px "Grenze Gotisch"').finally(look);
