@@ -29,6 +29,7 @@ Grand strategy seen from the smallest seat at the table: you cannot conquer anyo
 ## Constraints
 
 - Runs on Node with no packages to install. One world, one file, on the player's own PC.
+- The website is the same files with no server: the world is kept in the visitor's browser, and nothing about it is sent anywhere.
 - Must run on a 2 GB wall tablet: no constant animation at full frame rate.
 - Never holds a Home Assistant token and never controls anything. Home Assistant may read the beacon.
 - Reachable only from this PC unless the home network is switched on, and then only with a key.

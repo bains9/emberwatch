@@ -1,15 +1,18 @@
 // The Warden's screen.
 import { drawWindow, lightAt, cellAt, device, GLASS, EDGE, FULL_W, FULL_H } from './glass.js';
-import { questBonus, SKILLS } from '/engine/quests.js';
-import { odds } from '/engine/dice.js';
+import { questBonus, SKILLS } from '../engine/quests.js';
+import { odds } from '../engine/dice.js';
+import { RuleError } from '../engine/index.js';
+import { home } from './home.js';
 import { h, svg, dice, hourNow } from './ui.js';
 
 const $ = (id) => document.getElementById(id), pct = (p) => `${Math.round(p * 100)}%`, plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-let w = null, tab = null, picked = null, busy = false, tipFor = null;
+let w = null, tab = null, picked = null, busy = false, tipFor = null, asking = false, held = false;
 const chosen = new Map(); // quest id -> the companions ticked for it
 
-/** When a day of the world comes, on the clock here. */
+/** When a day of the world comes, on the clock here; a quick world has only its own calendar. */
 function when(day) {
+  if (w.quick) return dayName(day);
   const at = new Date(w.start + day * w.dayMs), now = new Date(), days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 864e5);
   const time = at.toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' }).replace(/\s?([ap])\.m\.$/i, (_, x) => ` ${x.toUpperCase()}M`);
   return days <= 0 ? `today, ${time}` : days === 1 ? `tomorrow, ${time}` : `${at.toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' })}, ${time}`;
@@ -25,12 +28,20 @@ async function order(action) {
   if (busy) return;
   busy = true; document.body.classList.add('busy');
   try {
-    const r = await fetch('/api/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action) }), b = await r.json();
-    if (!r.ok) { say([h('p', {}, b.error)]); await look(); return; }
+    const b = await home.order(action);
     w = b.world; say(b.news.length ? b.news.map((e) => h('p', {}, e.roll && dice(e.roll), ' ', e.t)) : [h('p', {}, action.type === 'train' ? 'Five more spears for the wall.' : 'Done.')]); render();
-  } catch { say([h('p', {}, 'Emberwatch can’t be reached. Is its server running? Nothing was sent.')]); } finally { busy = false; document.body.classList.remove('busy'); }
+  } catch (e) {
+    say([h('p', {}, e instanceof RuleError ? e.message : home.website ? 'Something went wrong, and nothing was changed.' : 'Emberwatch can’t be reached. Is its server running? Nothing was sent.')]);
+    if (e instanceof RuleError) await look(); else console.error(e);
+  } finally { busy = false; document.body.classList.remove('busy'); }
 }
 let sayTimer;
+/** Draws a part again and leaves the keyboard where it was, on the button that says the same. */
+function redraw(box, kids) {
+  const name = (e) => e.dataset.focus || e.id || e.getAttribute('aria-label') || e.textContent, on = document.activeElement, was = on !== box && box.contains(on) ? name(on) : null;
+  box.replaceChildren(...kids);
+  if (was) [...box.querySelectorAll('button')].find((b) => name(b) === was)?.focus({ preventScroll: true });
+}
 function say(kids) { if (!kids.length) return; $('say').replaceChildren(...kids); $('say').classList.add('up'); clearTimeout(sayTimer); sayTimer = setTimeout(() => $('say').classList.remove('up'), 5000 + kids.length * 2000); }
 
 // ---- the desk ----
@@ -39,7 +50,7 @@ const TABS = {
   keep: { name: 'The keep', draw: keep }, realms: { name: 'Realms', draw: realms },
 };
 function ravens() {
-  if (!w.ravens.length) return [h('p', { class: 'none' }, 'No letters waiting. The rookery window is open. Two or three birds come on most days.')];
+  if (!w.ravens.length) return [h('p', { class: 'none' }, `No letters waiting. The rookery window is open. ${w.quick ? 'Another bird will come before long.' : 'Two or three birds come on most days.'}`)];
   return w.ravens.map((r) => h('article', { class: 'letter' },
     h('h3', {}, r.realm && badge(r.realm), r.from ?? 'Unsigned'),
     h('p', { class: 'text' }, r.text),
@@ -95,17 +106,52 @@ function realms() {
       h('button', { disabled: !r.canGift || w.watch.coin < w.prices.gift, onclick: () => order({ type: 'gift', realm: r.id }) }, h('b', {}, 'Send gifts'), h('span', {}, r.canGift ? `${w.prices.gift} coin, +10 regard` : 'They had some this month')));
   });
 }
-function panel() {
-  const focus = document.activeElement?.dataset?.focus;
-  $('panel').replaceChildren(...(w.dark ? [h('p', { class: 'none' }, `Emberwatch is dark. A new Warden reaches it ${when(w.dark)}, and the stones will still be there.`)] : TABS[tab].draw()).filter(Boolean));
-  if (focus) document.querySelector(`[data-focus="${focus}"]`)?.focus();
+// ---- the website: beginning a world, and keeping it ----
+function start() {
+  const begin = (quick) => { home.begin(quick); anew(quick ? 'Your watch begins. The Long Night comes in about 40 minutes.' : 'Your watch begins. The Long Night comes in ten and a half days.'); };
+  return [h('section', {}, h('h3', {}, w.begun ? 'Another world' : 'You are the Warden'),
+    w.unread && h('p', { class: 'text' }, h('b', {}, 'The world kept in this browser can’t be read. '), 'Nothing was done to it. If you begin another, it is put aside. ', h('button', { class: 'link', onclick: () => save('Emberwatch unread world.json', home.copy()) }, 'Save it to a file')),
+    h('p', { class: 'text' }, w.begun ? ['The world you have now ends here, unless you ', h('button', { class: 'link', onclick: saveCopy }, 'save a copy of it'), ' first.'] : 'Emberwatch is the bright pane at the top of the window, the one keep between five quarrelling realms and the Waste. Answer the letters, send companions on quests, and build. Once a year the Long Night comes, and the keep has to hold.'),
+    h('div', { class: 'answers' },
+      h('button', { onclick: () => begin(false) }, h('b', {}, w.begun ? 'Begin a slow world' : 'A world to look in on'), h('span', {}, 'An hour here is a day there, and it goes on while you’re away. The Long Night comes in ten and a half days.')),
+      h('button', { onclick: () => begin(true) }, h('b', {}, w.begun ? 'Begin a quick world' : 'A quick one, to try it'), h('span', {}, 'Ten seconds here is a day there, and it waits while this page is hidden or shut. The Long Night comes in about 40 minutes.')),
+      h('button', { onclick: openCopy }, h('b', {}, 'Open a copy'), h('span', {}, 'A world you saved to a file before'))),
+    w.begun ? h('p', { class: 'small' }, h('button', { class: 'link', onclick: () => { asking = false; render(); } }, 'Keep the world I have')) : h('p', { class: 'small' }, 'Your world is kept in this browser and nowhere else.'))];
 }
+/** After another world has taken the place of the one on the screen. */
+function anew(text) { w = tab = picked = null; asking = false; chosen.clear(); say([h('p', {}, text)]); look(); $('tabs').querySelector('[aria-selected="true"]')?.focus({ preventScroll: true }); }
+function save(name, text, type = 'application/json') {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  h('a', { href: url, download: name }).click(); setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+const saveCopy = () => save('Emberwatch world.json', home.copy());
+function openCopy() {
+  document.getElementById('copy')?.remove(); // on the page, because some browsers forget one that isn't
+  const pick = h('input', { id: 'copy', type: 'file', hidden: true, accept: '.json,application/json', onchange: async (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    try { home.open(file.size < 2e7 ? await file.text() : ''); anew('Your world is open again.'); } catch (x) { say([h('p', {}, x instanceof RuleError ? x.message : 'That file couldn’t be read. Nothing was changed.')]); }
+  } });
+  document.body.append(pick); pick.click();
+}
+function foot() {
+  $('home').hidden = !home.website || !w.begun; $('note').hidden = home.website && !w.begun;
+  if ($('home').hidden) return;
+  redraw($('home'), [h('h2', {}, 'Your world'),
+    h('p', { class: 'text' }, w.kept ? 'It is kept in this browser and nowhere else. Clearing the browser’s data takes it away, and some browsers do that by themselves after a week without a visit, so save a copy now and then.' : h('b', {}, 'This browser isn’t keeping your world. It will be gone when you close the page, unless you save a copy.')),
+    h('div', { class: 'party' }, h('button', { class: 'who', onclick: saveCopy }, 'Save a copy'), h('button', { class: 'who', onclick: () => { asking = true; render(); $('panel').scrollIntoView({ block: 'nearest' }); $('panel').focus({ preventScroll: true }); } }, 'Begin or open another')),
+    h('p', { class: 'text' }, 'Emberwatch can also run on your own computer, where nothing clears it and a wall screen can show it. ', h('a', { href: 'https://github.com/bains9/emberwatch' }, 'It is free, on GitHub'), '.')]);
+}
+function panel() {
+  redraw($('panel'), (starting() ? start() : w.dark ? [h('p', { class: 'none' }, `Emberwatch is dark. A new Warden reaches it ${when(w.dark)}, and the stones will still be there.`)] : TABS[tab].draw()).filter(Boolean));
+}
+const starting = () => home.website && (asking || !w.begun);
 function go(t, focus) { tab = t; $('panel').scrollTop = 0; desk(); if (focus) $(`tab-${t}`).focus(); }
 function desk() {
   const names = Object.keys(TABS), k = w.watch;
   $('purse').replaceChildren(...[['Coin', k.coin], ['Stores', k.stores], ['Spears', k.garrison], ['Hope', ['despair', 'dread', 'grim', 'low', 'steady', 'good', 'high', 'very high', 'shining'][k.hope + 4]]].map(([a, b]) => h('p', {}, h('span', {}, a), h('b', {}, String(b)))));
-  $('tabs').replaceChildren(...names.map((t) => { const n = TABS[t].n?.(); return h('button', { role: 'tab', id: `tab-${t}`, 'aria-selected': String(t === tab), 'aria-controls': 'panel', tabindex: t === tab ? 0 : -1, onclick: () => go(t, true), onkeydown: (e) => { const i = names.indexOf(t) + ({ ArrowRight: 1, ArrowLeft: -1 }[e.key] ?? NaN); if (!Number.isNaN(i)) go(names[(i + names.length) % names.length], true); } }, TABS[t].name, n ? h('b', { 'aria-label': `${n} waiting` }, String(n)) : null); }));
-  $('panel').setAttribute('aria-labelledby', `tab-${tab}`);
+  $('purse').hidden = $('tabs').hidden = starting();
+  redraw($('tabs'), names.map((t) => { const n = TABS[t].n?.(); return h('button', { role: 'tab', id: `tab-${t}`, 'aria-selected': String(t === tab), 'aria-controls': 'panel', tabindex: t === tab ? 0 : -1, onclick: () => go(t, true), onkeydown: (e) => { const i = names.indexOf(t) + ({ ArrowRight: 1, ArrowLeft: -1 }[e.key] ?? NaN); if (!Number.isNaN(i)) go(names[(i + names.length) % names.length], true); } }, TABS[t].name, n ? h('b', { 'aria-label': `${n} waiting` }, String(n)) : null); }));
+  if (starting()) { $('panel').removeAttribute('aria-labelledby'); $('panel').setAttribute('aria-label', 'Beginning a world'); } else { $('panel').removeAttribute('aria-label'); $('panel').setAttribute('aria-labelledby', `tab-${tab}`); }
   panel();
 }
 
@@ -116,7 +162,7 @@ function glass() {
   drawWindow($('map'), w, { hour, scale, pick: picked }); drawWindow($('spill'), w, { hour, scale: 0.1 });
 }
 function marks() {
-  $('marks').replaceChildren(...w.quests.map((q) => { const c = w.cells[q.cell]; return h('button', { class: q.party ? 'mark away' : 'mark', style: `left:${(c.x + EDGE + (c.cap ? (c.x > 900 ? -42 : 42) : 0)) / FULL_W * 100}%;top:${(c.y + EDGE - (c.cap ? 14 : 4)) / FULL_H * 100}%`, 'aria-label': `${q.party ? 'On the road' : 'Quest'}: ${q.title}`, title: q.title, onclick: () => { go('quests'); document.getElementById(`quest-${q.id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); } }, svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: q.party ? 'M5 19c4-9 10-9 14-14M19 5h-6M19 5v6' : 'M12 5v9M12 18v.5' }))); }));
+  redraw($('marks'), w.quests.map((q) => { const c = w.cells[q.cell]; return h('button', { class: q.party ? 'mark away' : 'mark', style: `left:${(c.x + EDGE + (c.cap ? (c.x > 900 ? -42 : 42) : 0)) / FULL_W * 100}%;top:${(c.y + EDGE - (c.cap ? 14 : 4)) / FULL_H * 100}%`, 'aria-label': `${q.party ? 'On the road' : 'Quest'}: ${q.title}`, title: q.title, onclick: () => { go('quests'); document.getElementById(`quest-${q.id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); } }, svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: q.party ? 'M5 19c4-9 10-9 14-14M19 5h-6M19 5v6' : 'M12 5v9M12 18v.5' }))); }));
 }
 function tip(c) {
   if (c?.id === tipFor) return;
@@ -154,19 +200,22 @@ function render() {
   document.title = w.ravens.length ? `(${w.ravens.length}) Emberwatch` : 'Emberwatch';
   $('date').textContent = `${w.date.text}. Warden ${w.warden.n}, ${w.warden.nights ? `${plural(w.warden.nights, 'Long Night')} held` : 'no Long Night held yet'}.`;
   $('night').textContent = w.dark ? 'The beacon is out.' : n.days ? `Long Night in ${plural(n.days, 'day')}, ${pct(n.hold)} to hold` : `The Long Night, ${pct(n.hold)} to hold`;
-  $('key').textContent = 'Thick lead is a border. A small square is a fort. Cracked glass is a fight in the last few hours. The top edge counts the days of the month and the bottom edge the months.';
+  $('key').textContent = 'Thick lead is a border. A small square is a fort. Cracked glass is a fight in the last few days. The top edge counts the days of the month and the bottom edge the months.';
   $('map').setAttribute('aria-label', `The world as a stained-glass window. ${w.realms.filter((r) => r.alive).map((r) => `${r.name} holds ${plural(r.land, 'land')}`).join('; ')}.`);
   tab ??= w.ravens.length ? 'ravens' : w.quests.length ? 'quests' : 'keep';
-  glass(); marks(); desk(); chronicle();
+  glass(); marks(); desk(); chronicle(); foot();
 }
 async function look() {
   try {
-    const r = await fetch(`/api/world${w ? `?rev=${w.rev}` : ''}`);
-    if (r.status === 200) { w = await r.json(); render(); } else if (r.status !== 204) throw new Error();
+    if (held) return; // a button about to be let go of must still be there
+    const next = home.website ? home.look(w?.rev) : await home.look(w?.rev);
+    if (next) { w = next; render(); }
     document.body.classList.remove('lost');
-  } catch { if (!document.body.classList.contains('lost')) say([h('p', {}, 'Emberwatch can’t be reached. Is its server running? This page keeps trying.')]); document.body.classList.add('lost'); }
+  } catch (e) { if (home.website) throw e; if (!document.body.classList.contains('lost')) say([h('p', {}, 'Emberwatch can’t be reached. Is its server running? This page keeps trying.')]); document.body.classList.add('lost'); }
 }
 let sized; addEventListener('resize', () => { clearTimeout(sized); sized = setTimeout(() => w && glass(), 120); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); });
-setInterval(() => { if (!document.hidden) look(); }, 20_000); setInterval(() => { if (w && !document.hidden) glass(); }, 600_000);
+for (const [e, down] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false]]) addEventListener(e, () => { held = down; }, true);
+if (home.website) $('note').addEventListener('click', (e) => { e.preventDefault(); save('Emberwatch chronicle.md', home.chronicle(), 'text/markdown'); });
+setInterval(() => { if (!document.hidden) look(); }, home.website ? 2_000 : 20_000); setInterval(() => { if (w && !document.hidden) glass(); }, 600_000);
 document.fonts.load('600 20px "Grenze Gotisch"').finally(look);

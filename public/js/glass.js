@@ -1,5 +1,5 @@
 // The window: every pane is glass in lead, lit from outside by the hour. Drawn once and again only when the world or the light changes.
-import { W, H } from '/engine/world.js';
+import { W, H } from '../engine/world.js';
 export const EDGE = 34, FULL_W = W + EDGE * 2, FULL_H = H + EDGE * 2;
 export const GLASS = { ruby: [355, 70, 40], cobalt: [217, 68, 40], emerald: [152, 58, 31], amber: [33, 82, 49], violet: [280, 40, 44], sea: [188, 30, 60], dark: [265, 16, 11], watch: [46, 92, 80] };
 const SEASON = { spring: [96, 38, 58], summer: [48, 78, 60], autumn: [18, 66, 50], winter: [205, 42, 74] };

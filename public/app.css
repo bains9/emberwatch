@@ -1,10 +1,11 @@
-@font-face { font-family: "Grenze Gotisch"; font-weight: 100 900; font-display: swap; src: url("/fonts/grenze-gotisch-latin.woff2") format("woff2"); }
-@font-face { font-family: "Alegreya Sans"; font-weight: 400; font-display: swap; src: url("/fonts/alegreya-sans-400-latin.woff2") format("woff2"); }
-@font-face { font-family: "Alegreya Sans"; font-weight: 700; font-display: swap; src: url("/fonts/alegreya-sans-700-latin.woff2") format("woff2"); }
+@font-face { font-family: "Grenze Gotisch"; font-weight: 100 900; font-display: swap; src: url("fonts/grenze-gotisch-latin.woff2") format("woff2"); }
+@font-face { font-family: "Alegreya Sans"; font-weight: 400; font-display: swap; src: url("fonts/alegreya-sans-400-latin.woff2") format("woff2"); }
+@font-face { font-family: "Alegreya Sans"; font-weight: 700; font-display: swap; src: url("fonts/alegreya-sans-700-latin.woff2") format("woff2"); }
 /* The room the window is in: limewashed plaster by day, the same wall by lamplight at night. */
 :root { --wall: #e6e4e1; --wall-2: #d9d6d4; --ink: #211f2a; --ink-2: #55515f; --line: #b9b5b8; --ember: #a93a10; --ember-ink: #fff8ee; --good: #17603c; --bad: #a11f2c; --spill: .62; color-scheme: light; }
 :root[data-light="night"] { --wall: #181a2a; --wall-2: #25283c; --ink: #ece8de; --ink-2: #aaa7b6; --line: #41445c; --ember: #ffa850; --ember-ink: #23150a; --good: #7fd0a0; --bad: #ff8f8b; --spill: .42; color-scheme: dark; }
 * { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
 html { overflow-x: clip; background: var(--wall); scrollbar-color: var(--line) transparent; }
 body { font: 400 1.0625rem/1.45 "Alegreya Sans", sans-serif; color: var(--ink); min-height: 100vh; font-variant-numeric: tabular-nums lining-nums; overflow-x: clip; }
 ::selection { background: var(--ember); color: var(--ember-ink); }
@@ -83,12 +84,14 @@ input[type="checkbox"] { accent-color: var(--ember); width: 1.05rem; height: 1.0
 #say.up { transform: translate(-50%, 0); opacity: 1; visibility: visible; transition-delay: 0s; } #say .roll { color: inherit; margin: 0 .3rem 0 0; } #say .die text { fill: var(--ink); } #say .die .fold { stroke: var(--ink); } #say p + p { margin-top: .4rem; }
 .busy button { cursor: progress; } .lost .frame { opacity: .6; }
 
+footer { position: relative; z-index: 1; max-width: 112rem; margin: auto; padding: 1rem 1.75rem 3rem; } footer h2 { margin-bottom: .5rem; }
+
 .wall { height: 100vh; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; }
 .wall .frame { z-index: 1; } .wall #map { width: min(96vw, calc(84vh * 1068 / 708)); } .wall .spill { left: 5%; top: 18%; width: 95%; height: 95%; }
 .under { position: relative; z-index: 1; width: min(96vw, calc(84vh * 1068 / 708)); display: flex; justify-content: space-between; align-items: baseline; gap: 2rem; } #latest { font: 600 clamp(1.1rem, 3vh, 2rem)/1.15 "Grenze Gotisch", serif; } .under #date { flex: none; color: var(--ink); font-size: clamp(.95rem, 2vh, 1.3rem); }
 
 @media (max-width: 60rem) {
-  main { grid-template-columns: minmax(0, 1fr); padding: 0 1rem 3rem; gap: 1.25rem; } header { padding: .9rem 1rem .5rem; } #night { margin-left: 0; }
+  main { grid-template-columns: minmax(0, 1fr); padding: 0 1rem 3rem; gap: 1.25rem; } header { padding: .9rem 1rem .5rem; } footer { padding: .5rem 1rem 3rem; } #night { margin-left: 0; }
   .desk { position: relative; top: 0; grid-column: 1; grid-row: auto; max-height: none; min-height: 0; } #say { left: 50%; max-width: calc(100vw - 2rem); width: max-content; } #panel { overflow: visible; }
 }
 @media (max-width: 34rem) {

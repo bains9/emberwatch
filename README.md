@@ -2,11 +2,17 @@
 
 A small living world that keeps going whether or not you look. Five realms fight over a stained-glass map. You are the Warden of the one keep between them and the Waste. One real hour is a day there, so a real day is a month and twelve real days are a year.
 
+**[Play it in your browser](https://bains9.github.io/emberwatch/)**, or run it on your own computer.
+
 ![The map as a stained-glass window, with a letter waiting for an answer beside it](docs/emberwatch.png)
 
-## Start it
+## In your browser
 
-Nothing to install but [Node](https://nodejs.org) (made and tested on Node 24). Download or clone this folder, and in it:
+The website keeps your world in your own browser and sends it nowhere. There are two speeds: the slow world described here, which goes on while you're away, and a quick one, where ten seconds is a day and time waits while the page is hidden or shut. Save a copy now and then, since clearing the browser's data takes the world with it.
+
+## On your own computer
+
+Here nothing clears your world, and a wall screen can show it. Nothing to install but [Node](https://nodejs.org) (made and tested on Node 24). Download or clone this folder, and in it:
 
 ```
 node server.mjs
@@ -50,12 +56,16 @@ rest:
 
 ## Working on it
 
-- `npm test` runs the rules over 80 five-year worlds, and the server's doors.
+- `npm test` runs the rules over 80 five-year worlds, the server's doors, and the website's way of keeping a world.
 - `node test/balance.mjs` shows how worlds go over many seeds, for tuning.
 - `node test/old-world.mjs 21 545 4000` makes a well-worn test world in `data/try`. Run the server on it with `EMBERWATCH_DATA=data/try`, `EMBERWATCH_DAY_MS=4000` and another `PORT`. It never touches the real one.
 - `?hour=22` on either page shows it by the light of that hour.
 
-`public/engine` is the rules, with no clock and no screen in it. `public/js/glass.js` draws the window.
+- `npm run site` makes the website in `site` from the same files. Every push to `main` is tested and then published by `.github/workflows/site.yml`.
+
+To take a world from the website to your own computer, save a copy there and put it in `data/world.json` while the server is stopped.
+
+`public/engine` is the rules, with no clock and no screen in it. `public/js/browser.js` keeps the website's world and `server.mjs` keeps the one on a PC, both through `public/engine/keeper.js`. `public/js/glass.js` draws the window.
 
 ## Fonts
 

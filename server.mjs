@@ -8,9 +8,9 @@ import path from 'node:path';
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { newWorld } from './public/engine/world.js';
-import { opening, advance, act, beacon, RuleError } from './public/engine/index.js';
+import { opening, RuleError } from './public/engine/index.js';
 import { DAY_MS } from './public/engine/calendar.js';
-import { view, chronicleMd } from './public/engine/view.js';
+import { tend } from './public/engine/keeper.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), PUBLIC = path.join(HERE, 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
@@ -25,25 +25,13 @@ export function openWorld({ dir, dayMs = DAY_MS, now = Date.now, seed = randomIn
   let s;
   if (fs.existsSync(file)) s = JSON.parse(fs.readFileSync(file, 'utf8')); // a file that can't be read stops the server: never begin again over it
   else { s = newWorld(seed, now()); opening(s); save(file, JSON.stringify(s)); }
-  const keep = () => {
+  if (s.quick) { delete s.quick; s.start = now() - s.day * dayMs; } // a quick world from the website goes on at this one's pace
+  const keep = (s) => {
     save(file, JSON.stringify(s));
     const copy = path.join(dir, `backup-${['a', 'b', 'c'][Math.floor(s.day / 24) % 3]}.json`), marked = s.day - s.day % 24;
     if (s.copied !== marked) { s.copied = marked; save(copy, JSON.stringify(s)); }
   };
-  const catchUp = () => { if (advance(s, Math.floor((now() - s.start) / dayMs))) keep(); return s; };
-  return {
-    catchUp,
-    view: () => ({ ...view(catchUp()), dayMs, now: now() }),
-    beacon: () => beacon(catchUp()),
-    chronicle: () => chronicleMd(catchUp()),
-    act(a) {
-      catchUp();
-      const before = structuredClone(s), from = s.log.length;
-      try { act(s, a); } catch (e) { s = before; throw e; }
-      keep();
-      return s.log.slice(from);
-    },
-  };
+  return tend(s, { dayMs, now, keep });
 }
 export function putAway(dir) {
   const file = path.join(dir, 'world.json');
